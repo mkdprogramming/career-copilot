@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { TOP_CATEGORIES, TOP_COUNTRIES, TOP_PROFILES, currentSlot, initials, nextRotationIn, pickRotated, type TopCategory } from "../lib/top-profiles";
 import { SAMPLE_JDS, analyzeMatch, verdictFor, type MatchResult } from "../lib/job-match";
 import { generatePolish } from "../lib/profile-polish";
@@ -194,19 +194,9 @@ export default function Dashboard({ initialView }: { initialView: View }) {
   const [copiedJD, setCopiedJD] = useState(false);
   const t = copy[lang];
 
-  // Load the saved profile on mount so it survives a page refresh.
-  useEffect(() => {
-    fetch("/api/profile")
-      .then((response) => response.json())
-      .then((data) => {
-        const p = (data as { profile?: Profile | null }).profile;
-        if (p) {
-          setProfile(p);
-          setUserId(p.user_id ?? "");
-        }
-      })
-      .catch(() => {});
-  }, []);
+  // NOTE: no saved-profile load here on purpose. The site used to load the
+  // last uploaded profile for every visitor, which made the owner's CV
+  // public. A profile now shows only in the session where it was uploaded.
 
   async function handleUpload(file: File) {
     setProcessing(true);
