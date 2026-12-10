@@ -59,7 +59,7 @@ export function parseLinkedInPdfText(text: string) {
     .join("\n")
     .split(/[,•\n|]/)
     .map((item) => restore(item).trim().replace(/^[•\-–—\s]+/, ""))
-    .filter((item) => item.length > 1 && item.length <= 60 && !item.endsWith(".") && !/\d{2}\/\d{4}/.test(item) && balancedParens(item) && !(/^[a-z]/.test(item) && item.includes(" ")) && !KNOWN_HEADINGS.includes(item.toLowerCase()))
+    .filter((item) => item.length > 1 && item.length <= 60 && !item.endsWith(".") && !/\d{2}\/\d{4}/.test(item) && balancedParens(item) && !(/^[a-z]/.test(item) && item.includes(" ")) && item !== item.toLowerCase() && !KNOWN_HEADINGS.includes(item.toLowerCase()))
     .filter((item, index, arr) => arr.indexOf(item) === index)
     .slice(0, 30);
 
