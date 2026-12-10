@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { TOP_CATEGORIES, TOP_PROFILES, initials, type TopCategory } from "../lib/top-profiles";
+import { TOP_CATEGORIES, TOP_COUNTRIES, TOP_PROFILES, currentSlot, initials, nextRotationIn, pickRotated, type TopCategory } from "../lib/top-profiles";
+import { SAMPLE_JDS, analyzeMatch, verdictFor, type MatchResult } from "../lib/job-match";
+import { generatePolish } from "../lib/profile-polish";
+import { JD_ROLES, buildJD, type JDRole } from "../lib/jd-templates";
 
 type Profile = {
   id?: string;
@@ -21,7 +24,7 @@ type Suggestion = {
   created_at: string;
 };
 
-type View = "upload" | "suggestions" | "audit" | "matches" | "top-profiles";
+type View = "upload" | "suggestions" | "audit" | "matches" | "top-profiles" | "job-match" | "hr-studio";
 
 const copy = {
   en: {
@@ -34,6 +37,17 @@ const copy = {
     getSuggestions: "Refresh suggestions", audit: "Profile/SEO Audit", matches: "Job Matches", export: "Export CV",
     topProfiles: "Top Profiles", topProfilesSub: "Bangladesh's most-followed LinkedIn voices — study how they write their headline, about and experience.",
     followOnLinkedIn: "View on LinkedIn", all: "All",
+    shuffle: "Shuffle", nextRefresh: "Next refresh in", rotatingNote: "Rotates every 6 hours — refresh the page or shuffle to see a fresh set.",
+    jobMatch: "Job Match", jobMatchSub: "Paste a job description and see how your CV matches it — the same score HR uses to shortlist and sort candidates.",
+    pasteJD: "Paste the job description here…", analyze: "Analyze my match", trySample: "Try a sample:",
+    matchedSkills: "Skills you have", missingSkills: "Skills you are missing", improvements: "How to improve",
+    hrNote: "How HR reads this: candidates are sorted by this match score. Fix the missing skills above and your score — and your rank — goes up.",
+    uploadFirst: "Upload your profile first — Job Match needs your CV to compare.",
+    hrStudio: "HR Studio", hrStudioSub: "Generate a job description by role, then check any applicant: upload their CV and paste the job link or the JD — get a clear good-or-not verdict.",
+    chooseRole: "1. Choose a role — generate the job description", copyJD: "Copy JD", copied: "Copied!",
+    applicantCheck: "2. Check an applicant", jobLink: "Or paste a job link (we will try to read the JD from it)…", fetchJD: "Read JD from link",
+    checkApplicant: "Check this applicant", uploadCVHere: "Upload the applicant's CV (PDF) here — or use the profile already uploaded above.",
+    verdict: "Verdict",
     profile: "Your Profile", headline: "Headline", about: "About", experience: "Experience",
     skills: "Skills", noProfile: "Upload your LinkedIn PDF (More > Save to PDF) to see your parsed profile here.",
     uploadFailed: "Upload failed. Please check the file and try again.",
@@ -59,6 +73,17 @@ const copy = {
     getSuggestions: "পরামর্শ রিফ্রেশ করুন", audit: "প্রোফাইল/এসইও অডিট", matches: "চাকরি ম্যাচ", export: "সিভি রপ্তানি",
     topProfiles: "সেরা প্রোফাইল", topProfilesSub: "বাংলাদেশের সবচেয়ে ফলো করা LinkedIn ভয়েস — দেখুন তারা কীভাবে হেডলাইন, About আর অভিজ্ঞতা লেখে।",
     followOnLinkedIn: "LinkedIn-এ দেখুন", all: "সব",
+    shuffle: "বদলে নিন", nextRefresh: "পরের আপডেট", rotatingNote: "প্রতি ৬ ঘণ্টায় বদলায় — পেজ রিফ্রেশ করুন বা বদলে নিন নতুন সেট দেখতে।",
+    jobMatch: "চাকরি ম্যাচ", jobMatchSub: "চাকরির বিজ্ঞপ্তি পেস্ট করুন আর দেখুন আপনার CV কতটা মেলে — HR ঠিক এই স্কোর দিয়েই শর্টলিস্ট আর সর্ট করে।",
+    pasteJD: "এখানে চাকরির বিজ্ঞপ্তি পেস্ট করুন…", analyze: "আমার ম্যাচ দেখুন", trySample: "নমুনা দেখুন:",
+    matchedSkills: "যে দক্ষতাগুলো আপনার আছে", missingSkills: "যে দক্ষতাগুলো নেই", improvements: "কীভাবে উন্নত করবেন",
+    hrNote: "HR যেভাবে দেখে: প্রার্থীদের এই ম্যাচ স্কোর দিয়ে সাজানো হয়। উপরের ঘাটতিগুলো ঠিক করলেই আপনার স্কোর — আর আপনার অবস্থান — বাড়বে।",
+    uploadFirst: "আগে আপনার প্রোফাইল আপলোড করুন — Job Match-এর জন্য আপনার CV লাগবে।",
+    hrStudio: "HR স্টুডিও", hrStudioSub: "রোল অনুযায়ী চাকরির বিজ্ঞপ্তি বানান, তারপর যেকোনো আবেদনকারী যাচাই করুন: তার CV আপলোড করুন আর চাকরির লিংক বা বিজ্ঞপ্তি দিন — ভালো কি না, পরিষ্কার উত্তর পাবেন।",
+    chooseRole: "১. রোল বেছে নিন — চাকরির বিজ্ঞপ্তি বানান", copyJD: "JD কপি করুন", copied: "কপি হয়েছে!",
+    applicantCheck: "২. আবেদনকারী যাচাই করুন", jobLink: "অথবা চাকরির লিংক দিন (আমরা লিংক থেকে বিজ্ঞপ্তি পড়ার চেষ্টা করব)…", fetchJD: "লিংক থেকে JD নিন",
+    checkApplicant: "এই আবেদনকারী যাচাই করুন", uploadCVHere: "আবেদনকারীর CV (PDF) এখানে আপলোড করুন — অথবা উপরে আপলোড করা প্রোফাইল ব্যবহার করুন।",
+    verdict: "সিদ্ধান্ত",
     profile: "আপনার প্রোফাইল", headline: "শিরোনাম", about: "সম্পর্কে", experience: "অভিজ্ঞতা",
     skills: "দক্ষতা", noProfile: "পার্স করা প্রোফাইল দেখতে আপনার LinkedIn PDF আপলোড করুন (More > Save to PDF)।",
     uploadFailed: "আপলোড ব্যর্থ হয়েছে। ফাইলটি দেখে আবার চেষ্টা করুন।",
@@ -79,6 +104,8 @@ const copy = {
 const navItems: { key: View; label: keyof (typeof copy)["en"] }[] = [
   { key: "upload", label: "upload" },
   { key: "top-profiles", label: "topProfiles" },
+  { key: "job-match", label: "jobMatch" },
+  { key: "hr-studio", label: "hrStudio" },
   { key: "suggestions", label: "suggestions" },
   { key: "audit", label: "audit" },
   { key: "matches", label: "matches" },
@@ -91,6 +118,54 @@ const AVATAR_GRADIENTS = [
   "linear-gradient(135deg,#ec4899,#8b5cf6)",
   "linear-gradient(135deg,#0891b2,#6366f1)",
 ];
+
+function MatchPanel({ result, t, showVerdict }: { result: MatchResult; t: { [K in keyof (typeof copy)["en"]]: string }; showVerdict?: boolean }) {
+  const verdict = showVerdict ? verdictFor(result.score) : null;
+  return (
+    <div style={{ marginTop: 22 }}>
+      {verdict && <div style={{ background: "#f8fafc", border: `2px solid ${verdict.color}`, borderRadius: 14, padding: 16, marginBottom: 18 }}>
+        <div style={{ fontSize: 18, fontWeight: 800, color: verdict.color }}>{t.verdict}: {verdict.label}</div>
+        <div style={{ fontSize: 14, color: "#334155", marginTop: 4, lineHeight: 1.6 }}>{verdict.text}</div>
+      </div>}
+      <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "center" }}>
+        <svg width="140" height="140" viewBox="0 0 140 140">
+          <circle cx="70" cy="70" r="58" fill="none" stroke="#e5e7eb" strokeWidth="12" />
+          <circle cx="70" cy="70" r="58" fill="none" stroke="url(#matchGrad)" strokeWidth="12" strokeLinecap="round" strokeDasharray={2 * Math.PI * 58} strokeDashoffset={2 * Math.PI * 58 * (1 - result.score / 100)} transform="rotate(-90 70 70)" />
+          <defs><linearGradient id="matchGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#059669" /><stop offset="100%" stopColor="#4f46e5" /></linearGradient></defs>
+          <text x="70" y="66" textAnchor="middle" fontSize="30" fontWeight="800" fill="#0d1b2e">{result.score}%</text>
+          <text x="70" y="88" textAnchor="middle" fontSize="12" fill="#64748b">Match</text>
+        </svg>
+        <ul style={{ margin: 0, padding: 0, listStyle: "none", flex: "1 1 260px" }}>
+          {result.breakdown.map((b) => (
+            <li key={b.label} style={{ padding: "8px 0", borderBottom: "1px solid #f1f5f9" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, marginBottom: 4 }}>
+                <span style={{ fontWeight: 600 }}>{b.label}</span>
+                <span style={{ color: "#64748b" }}>{b.points}/{b.max}</span>
+              </div>
+              <div style={{ height: 8, background: "#e5e7eb", borderRadius: 999, overflow: "hidden" }}>
+                <div style={{ width: `${b.max ? (b.points / b.max) * 100 : 0}%`, height: "100%", background: "linear-gradient(90deg,#059669,#4f46e5)" }} />
+              </div>
+              <div style={{ fontSize: 13, color: "#64748b", marginTop: 3 }}>{b.detail}</div>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {result.matchedSkills.length > 0 && <>
+        <h3 style={{ margin: "20px 0 10px", fontSize: 15, textTransform: "uppercase", letterSpacing: ".6px", color: "#15803d" }}>✓ {t.matchedSkills} ({result.matchedSkills.length})</h3>
+        <p style={{ margin: 0 }}>{result.matchedSkills.map((s) => <span key={s} style={{ display: "inline-block", background: "#dcfce7", borderRadius: 999, padding: "6px 12px", margin: "0 6px 8px 0", fontSize: 13, fontWeight: 600, color: "#166534" }}>{s}</span>)}</p>
+      </>}
+      {result.missingSkills.length > 0 && <>
+        <h3 style={{ margin: "20px 0 10px", fontSize: 15, textTransform: "uppercase", letterSpacing: ".6px", color: "#b45309" }}>! {t.missingSkills} ({result.missingSkills.length})</h3>
+        <p style={{ margin: 0 }}>{result.missingSkills.map((s) => <span key={s} style={{ display: "inline-block", background: "#fef3c7", borderRadius: 999, padding: "6px 12px", margin: "0 6px 8px 0", fontSize: 13, fontWeight: 600, color: "#92400e" }}>{s}</span>)}</p>
+      </>}
+      <h3 style={{ margin: "20px 0 10px", fontSize: 15, textTransform: "uppercase", letterSpacing: ".6px", color: "#64748b" }}>{t.improvements}</h3>
+      <ul style={{ margin: 0, paddingLeft: 20, lineHeight: 1.8 }}>
+        {result.suggestions.map((s, i) => <li key={i}>{s}</li>)}
+      </ul>
+      <p style={{ marginTop: 18, background: "#eef2ff", borderRadius: 12, padding: 14, fontSize: 14, lineHeight: 1.6, color: "#3730a3" }}>💡 {t.hrNote}</p>
+    </div>
+  );
+}
 
 export default function Dashboard({ initialView }: { initialView: View }) {
   const [lang, setLang] = useState<"en" | "bn">("en");
@@ -106,6 +181,17 @@ export default function Dashboard({ initialView }: { initialView: View }) {
   const [matchesLoaded, setMatchesLoaded] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [topCategory, setTopCategory] = useState<TopCategory | "all">("all");
+  const [topCountry, setTopCountry] = useState<string>("all");
+  const [shuffleSeed, setShuffleSeed] = useState(0);
+  const [jdText, setJdText] = useState("");
+  const [matchResult, setMatchResult] = useState<MatchResult | null>(null);
+  const [hrRole, setHrRole] = useState<JDRole>(JD_ROLES[0]!);
+  const [hrJD, setHrJD] = useState(buildJD(JD_ROLES[0]!));
+  const [hrLink, setHrLink] = useState("");
+  const [hrFetching, setHrFetching] = useState(false);
+  const [hrError, setHrError] = useState("");
+  const [hrMatch, setHrMatch] = useState<MatchResult | null>(null);
+  const [copiedJD, setCopiedJD] = useState(false);
   const t = copy[lang];
 
   // Load the saved profile on mount so it survives a page refresh.
@@ -125,6 +211,7 @@ export default function Dashboard({ initialView }: { initialView: View }) {
   async function handleUpload(file: File) {
     setProcessing(true);
     setError("");
+    setProfile(null); // clear the old profile so no stale result shows while parsing
     const form = new FormData();
     form.set("file", file);
     try {
@@ -198,7 +285,16 @@ export default function Dashboard({ initialView }: { initialView: View }) {
   ] : [];
   const score = checks.length ? Math.round((checks.filter((c) => c.pass).length / checks.length) * 100) : 0;
 
-  const shownTop = topCategory === "all" ? TOP_PROFILES : TOP_PROFILES.filter((p) => p.category === topCategory);
+  // Top Profiles: filter by category + country, then pick a deterministic
+  // subset for the current 6-hour slot (everyone sees the same set in a slot).
+  const topFiltered = TOP_PROFILES.filter(
+    (p) => (topCategory === "all" || p.category === topCategory) && (topCountry === "all" || p.country === topCountry)
+  );
+  const shownTop = pickRotated(topFiltered, 12, currentSlot() * 7919 + shuffleSeed);
+
+  // Profile polish suggestions, built from the uploaded profile itself.
+  const polish = profile ? generatePolish(profile) : [];
+  const polishSections = Array.from(new Set(polish.map((p) => p.section)));
 
   return (
     <main style={{ minHeight: "100vh", fontFamily: "system-ui, -apple-system, sans-serif", background: "#f3f5fb", color: "#172033" }}>
@@ -316,11 +412,19 @@ export default function Dashboard({ initialView }: { initialView: View }) {
         {view === "top-profiles" && <div className="fade-up">
           <h1 style={{ margin: "4px 0 6px", fontSize: 26 }}>{t.topProfiles}</h1>
           <p style={{ color: "#64748b", margin: "0 0 18px", lineHeight: 1.6 }}>{t.topProfilesSub}</p>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 18 }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
             {TOP_CATEGORIES.map((cat) => (
               <button key={cat.key} onClick={() => setTopCategory(cat.key)} className="nav-pill" style={{ padding: "8px 16px", borderRadius: 999, border: "1px solid #e2e8f0", background: topCategory === cat.key ? "#4f46e5" : "white", color: topCategory === cat.key ? "white" : "#334155", fontWeight: topCategory === cat.key ? 700 : 500, cursor: "pointer" }}>{cat.key === "all" ? t.all : cat.label}</button>
             ))}
           </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 18, alignItems: "center" }}>
+            {[{ key: "all", label: t.all }, ...TOP_COUNTRIES.map((c) => ({ key: c, label: c }))].map((c) => (
+              <button key={c.key} onClick={() => setTopCountry(c.key)} className="nav-pill" style={{ padding: "6px 13px", borderRadius: 999, border: "1px solid #e2e8f0", background: topCountry === c.key ? "#0d1b2e" : "white", color: topCountry === c.key ? "white" : "#334155", fontWeight: topCountry === c.key ? 700 : 500, cursor: "pointer", fontSize: 13 }}>{c.label}</button>
+            ))}
+            <span style={{ flex: 1 }} />
+            <button onClick={() => setShuffleSeed(Math.floor(Math.random() * 100000))} className="nav-pill" style={{ padding: "8px 16px", borderRadius: 999, border: "none", background: "linear-gradient(135deg,#4f46e5,#9333ea)", color: "white", fontWeight: 700, cursor: "pointer" }}>🔀 {t.shuffle}</button>
+          </div>
+          <p style={{ color: "#64748b", fontSize: 13, margin: "0 0 16px" }}>⏱ {t.rotatingNote} {t.nextRefresh}: {nextRotationIn()}</p>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 14 }}>
             {shownTop.map((p, i) => (
               <article key={p.name} className="top-card" style={{ background: "white", borderRadius: 18, padding: 20, boxShadow: "0 6px 20px rgba(13,27,46,.07)" }}>
@@ -332,10 +436,57 @@ export default function Dashboard({ initialView }: { initialView: View }) {
                   </div>
                 </div>
                 <p style={{ margin: "14px 0 16px", fontSize: 14, lineHeight: 1.6, color: "#334155" }}>{p.why}</p>
-                <a href={p.url} target="_blank" rel="noreferrer" style={{ display: "inline-block", background: "#0a66c2", color: "white", borderRadius: 999, padding: "9px 18px", fontWeight: 700, fontSize: 14, textDecoration: "none" }}>in {t.followOnLinkedIn}</a>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <a href={p.url} target="_blank" rel="noreferrer" style={{ display: "inline-block", background: "#0a66c2", color: "white", borderRadius: 999, padding: "9px 18px", fontWeight: 700, fontSize: 14, textDecoration: "none" }}>in {t.followOnLinkedIn}</a>
+                  <span style={{ fontSize: 12, color: "#64748b", background: "#f1f5f9", borderRadius: 999, padding: "4px 10px" }}>{p.country}</span>
+                </div>
               </article>
             ))}
           </div>
+        </div>}
+
+        {view === "job-match" && <div className="fade-up" style={{ background: "white", borderRadius: 20, padding: 24, boxShadow: "0 10px 30px rgba(13,27,46,.08)" }}>
+          <h1 style={{ margin: "0 0 6px", fontSize: 26 }}>{t.jobMatch}</h1>
+          <p style={{ color: "#64748b", margin: "0 0 18px", lineHeight: 1.6 }}>{t.jobMatchSub}</p>
+          {!profile && <p style={{ color: "#64748b" }}>{t.uploadFirst}</p>}
+          {profile && <>
+            <p style={{ margin: "0 0 8px", fontWeight: 600, fontSize: 14 }}>{t.trySample}</p>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+              {SAMPLE_JDS.map((s) => (
+                <button key={s.title} onClick={() => { setJdText(s.text); setMatchResult(null); }} style={{ padding: "8px 16px", borderRadius: 999, border: "1px solid #e2e8f0", background: jdText === s.text ? "#eef2ff" : "white", color: "#3730a3", fontWeight: 600, cursor: "pointer" }}>{s.title}</button>
+              ))}
+            </div>
+            <textarea value={jdText} onChange={(e) => { setJdText(e.target.value); setMatchResult(null); }} placeholder={t.pasteJD} rows={8} style={{ width: "100%", boxSizing: "border-box", borderRadius: 12, border: "1px solid #d7dce6", padding: 14, fontSize: 14, fontFamily: "inherit", lineHeight: 1.6, resize: "vertical" }} />
+            <button onClick={() => setMatchResult(analyzeMatch(jdText, profile))} disabled={!jdText.trim()} className="btn-primary" style={{ marginTop: 12, background: "linear-gradient(135deg,#4f46e5,#9333ea)", color: "white", border: "none", borderRadius: 999, padding: "12px 24px", fontWeight: 700, cursor: "pointer", fontSize: 15, opacity: jdText.trim() ? 1 : 0.5 }}>{t.analyze}</button>
+            {matchResult && <MatchPanel result={matchResult} t={t} />}
+          </>}
+        </div>}
+
+        {view === "hr-studio" && <div className="fade-up" style={{ background: "white", borderRadius: 20, padding: 24, boxShadow: "0 10px 30px rgba(13,27,46,.08)" }}>
+          <h1 style={{ margin: "0 0 6px", fontSize: 26 }}>{t.hrStudio}</h1>
+          <p style={{ color: "#64748b", margin: "0 0 18px", lineHeight: 1.6 }}>{t.hrStudioSub}</p>
+          <h2 style={{ fontSize: 17, margin: "0 0 10px" }}>{t.chooseRole}</h2>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+            {JD_ROLES.map((r) => (
+              <button key={r.id} onClick={() => { setHrRole(r); setHrJD(buildJD(r)); setHrMatch(null); }} style={{ padding: "8px 16px", borderRadius: 999, border: "1px solid #e2e8f0", background: hrRole.id === r.id ? "#4f46e5" : "white", color: hrRole.id === r.id ? "white" : "#334155", fontWeight: hrRole.id === r.id ? 700 : 500, cursor: "pointer" }}>{r.title}</button>
+            ))}
+          </div>
+          <textarea value={hrJD} onChange={(e) => { setHrJD(e.target.value); setHrMatch(null); }} rows={13} style={{ width: "100%", boxSizing: "border-box", borderRadius: 12, border: "1px solid #d7dce6", padding: 14, fontSize: 14, fontFamily: "inherit", lineHeight: 1.6, resize: "vertical" }} />
+          <button onClick={async () => { try { await navigator.clipboard.writeText(hrJD); setCopiedJD(true); setTimeout(() => setCopiedJD(false), 2000); } catch { /* clipboard unavailable */ } }} style={{ marginTop: 10, padding: "10px 20px", borderRadius: 999, border: "none", background: "#0d1b2e", color: "white", fontWeight: 700, cursor: "pointer" }}>{copiedJD ? t.copied : t.copyJD}</button>
+          <hr style={{ border: "none", borderTop: "1px solid #e5e7eb", margin: "24px 0" }} />
+          <h2 style={{ fontSize: 17, margin: "0 0 10px" }}>{t.applicantCheck}</h2>
+          <p style={{ color: "#64748b", fontSize: 14, margin: "0 0 10px" }}>{t.uploadCVHere}</p>
+          <label style={{ display: "block", border: "2px dashed #c7d2fe", borderRadius: 12, padding: 18, textAlign: "center", cursor: "pointer", background: "#f8fafc", fontSize: 14, color: "#334155" }}>
+            <input type="file" accept=".pdf" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleUpload(f); }} />
+            {profile ? `✓ ${profile.name}` : t.dropHint}
+          </label>
+          <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+            <input value={hrLink} onChange={(e) => setHrLink(e.target.value)} placeholder={t.jobLink} style={{ flex: 1, borderRadius: 999, border: "1px solid #d7dce6", padding: "10px 16px", fontSize: 14, minWidth: 0 }} />
+            <button disabled={!hrLink.trim() || hrFetching} onClick={async () => { setHrFetching(true); setHrError(""); try { const res = await fetch("/api/jd/fetch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: hrLink.trim() }) }); const data = await res.json(); if (data.ok) { setHrJD(data.text); setHrMatch(null); } else { setHrError(data.error || "Could not read this link."); } } catch { setHrError("Could not read this link."); } finally { setHrFetching(false); } }} style={{ padding: "10px 20px", borderRadius: 999, border: "none", background: "#4f46e5", color: "white", fontWeight: 700, cursor: "pointer", opacity: hrLink.trim() && !hrFetching ? 1 : 0.5, whiteSpace: "nowrap" }}>{hrFetching ? "…" : t.fetchJD}</button>
+          </div>
+          {hrError && <p style={{ color: "#b91c1c", fontSize: 14, marginTop: 10 }}>{hrError}</p>}
+          <button onClick={() => profile && setHrMatch(analyzeMatch(hrJD, profile))} disabled={!profile || !hrJD.trim()} style={{ marginTop: 14, background: "linear-gradient(135deg,#059669,#4f46e5)", color: "white", border: "none", borderRadius: 999, padding: "12px 24px", fontWeight: 700, cursor: "pointer", fontSize: 15, opacity: profile && hrJD.trim() ? 1 : 0.5 }}>{t.checkApplicant}</button>
+          {hrMatch && <MatchPanel result={hrMatch} t={t} showVerdict />}
         </div>}
 
         {view === "suggestions" && <div className="fade-up" style={{ background: "white", borderRadius: 20, padding: 24, boxShadow: "0 10px 30px rgba(13,27,46,.08)" }}>
@@ -348,6 +499,22 @@ export default function Dashboard({ initialView }: { initialView: View }) {
               <p style={{ margin: "6px 0 0", lineHeight: 1.6 }}>{typeof s.content === "string" ? s.content : (s.content?.content ?? "")}</p>
             </article>
           ))}
+          {profile && polish.length > 0 && <div style={{ marginTop: 26 }}>
+            <h2 style={{ fontSize: 18, margin: "0 0 4px" }}>✨ {lang === "bn" ? "প্রোফাইল আরও ভালো করুন" : "Make your profile stronger"}</h2>
+            <p style={{ color: "#64748b", fontSize: 14, margin: "0 0 12px" }}>{lang === "bn" ? "আপনার প্রোফাইল থেকেই বানানো পরামর্শ — কোনো AI key লাগে না।" : "Suggestions built from your own profile — no AI key needed."}</p>
+            {polishSections.map((sec) => (
+              <div key={sec} style={{ marginTop: 16 }}>
+                <h3 style={{ fontSize: 14, textTransform: "uppercase", letterSpacing: ".6px", color: "#4f46e5", margin: "0 0 8px" }}>{sec}</h3>
+                {polish.filter((p) => p.section === sec).map((p, i) => (
+                  <article key={i} style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 14, marginBottom: 10, background: "#f8fafc" }}>
+                    <strong>{p.title}</strong>
+                    <p style={{ margin: "6px 0 0", lineHeight: 1.6, color: "#334155" }}>{p.detail}</p>
+                    {p.example && <p style={{ margin: "8px 0 0", background: "#eef2ff", borderRadius: 8, padding: "10px 12px", fontSize: 14, lineHeight: 1.6, color: "#3730a3" }}>“{p.example}”</p>}
+                  </article>
+                ))}
+              </div>
+            ))}
+          </div>}
         </div>}
 
         {view === "audit" && <div className="fade-up" style={{ background: "white", borderRadius: 20, padding: 24, boxShadow: "0 10px 30px rgba(13,27,46,.08)" }}>
